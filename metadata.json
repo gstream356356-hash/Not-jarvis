@@ -1,0 +1,6 @@
+{
+  "name": "Echo",
+  "description": "A voice-first offline-capable AI friend assistant with emotional intelligence, memory, and on-device actions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
