@@ -7,6 +7,7 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
+import android.util.Log
 import android.view.KeyEvent
 import android.widget.Toast
 
@@ -195,6 +196,43 @@ object PhoneControls {
             }
         } catch (e: Exception) {
             Toast.makeText(context, "Failed to open $appName: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * Executes global accessibility gestures on behalf of the user using the custom Accessibility Service.
+     */
+    fun performGesture(context: Context, params: List<String>): Boolean {
+        val service = EchoAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(context, "Please enable Echo Accessibility Service in Settings!", Toast.LENGTH_LONG).show()
+            return false
+        }
+        val gestureType = params.firstOrNull()?.lowercase()?.trim() ?: "home"
+        return when (gestureType) {
+            "back" -> service.performBackAction()
+            "home" -> service.performHomeAction()
+            "recents" -> service.performRecentsAction()
+            "notifications" -> service.performNotificationsAction()
+            "quick_settings" -> service.performQuickSettingsAction()
+            "scroll_down", "scroll_forward", "page_down" -> service.performScrollAction(forward = true)
+            "scroll_up", "scroll_backward", "page_up" -> service.performScrollAction(forward = false)
+            "click", "tap" -> {
+                val x = params.getOrNull(1)?.toFloatOrNull() ?: 50f
+                val y = params.getOrNull(2)?.toFloatOrNull() ?: 50f
+                service.performClickAction(x, y)
+            }
+            "swipe", "drag" -> {
+                val sx = params.getOrNull(1)?.toFloatOrNull() ?: 50f
+                val sy = params.getOrNull(2)?.toFloatOrNull() ?: 80f
+                val ex = params.getOrNull(3)?.toFloatOrNull() ?: 50f
+                val ey = params.getOrNull(4)?.toFloatOrNull() ?: 20f
+                service.performSwipeAction(sx, sy, ex, ey)
+            }
+            else -> {
+                Log.e("PhoneControls", "Unknown accessibility gesture: $gestureType")
+                false
+            }
         }
     }
 }

@@ -157,7 +157,8 @@ class MainActivity : ComponentActivity() {
             val list = mutableListOf(
                 Manifest.permission.RECORD_AUDIO,
                 Manifest.permission.SEND_SMS,
-                Manifest.permission.CALL_PHONE
+                Manifest.permission.CALL_PHONE,
+                Manifest.permission.CAMERA
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 list.add(Manifest.permission.POST_NOTIFICATIONS)

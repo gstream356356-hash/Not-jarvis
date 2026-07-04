@@ -42,6 +42,16 @@ import com.example.viewmodel.ChatViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.compose.AsyncImage
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.core.content.ContextCompat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,8 +70,39 @@ fun ChatScreen(
     val thinkingMode by viewModel.thinkingMode.collectAsState()
     val isContinuousModeActive by viewModel.isContinuousModeActive.collectAsState()
 
+    val cameraActive by viewModel.cameraActive.collectAsState()
+    val screenActive by viewModel.screenActive.collectAsState()
+    val selectedImageUri by viewModel.selectedImageUri.collectAsState()
+    val isAgentLoopActive by viewModel.isAgentLoopActive.collectAsState()
+    val agentLoopGoal by viewModel.agentLoopGoal.collectAsState()
+
+    val view = LocalView.current
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+
+    fun captureScreenShotAndAttach() {
+        if (com.example.service.EchoAccessibilityService.isServiceRunning) {
+            com.example.service.EchoAccessibilityService.instance?.captureSystemScreenshot { bitmap ->
+                if (bitmap != null) {
+                    viewModel.handleCapturedImage(bitmap)
+                } else {
+                    val fallbackBitmap = captureInAppScreenshot(view)
+                    if (fallbackBitmap != null) {
+                        viewModel.handleCapturedImage(fallbackBitmap)
+                    }
+                }
+            }
+        } else {
+            val fallbackBitmap = captureInAppScreenshot(view)
+            if (fallbackBitmap != null) {
+                viewModel.handleCapturedImage(fallbackBitmap)
+            }
+        }
+    }
+
     var showSessionMenu by remember { mutableStateOf(false) }
     var userTextInput by remember { mutableStateOf("") }
+    var showAgentDialog by remember { mutableStateOf(false) }
+    var agentGoalInput by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
     // Auto-scroll to latest message
@@ -309,6 +350,116 @@ fun ChatScreen(
             }
         }
 
+        // --- LIVE CAMERA FLOATING VISOR VIEWPORT HUD ---
+        if (cameraActive) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 100.dp, end = 16.dp)
+                    .size(width = 180.dp, height = 240.dp)
+                    .align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SleekDeepSlate.copy(alpha = 0.85f))
+                    .border(2.dp, SleekLavenderAccent, RoundedCornerShape(16.dp))
+            ) {
+                CameraPreview(
+                    modifier = Modifier.fillMaxSize(),
+                    onPreviewViewCreated = { previewViewRef = it }
+                )
+                // Visual HUD indicators
+                Box(
+                    modifier = Modifier
+                        .padding(8.dp)
+                        .align(Alignment.TopStart)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Red.copy(alpha = 0.8f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "REC",
+                        color = Color.White,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                
+                // Active status light pulsing
+                Box(
+                    modifier = Modifier
+                        .padding(8.dp)
+                        .align(Alignment.BottomStart)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "JARVIS EYE v3",
+                        color = SleekLavenderAccent,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // Close button
+                IconButton(
+                    onClick = { viewModel.toggleCameraActive() },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(24.dp)
+                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close Camera",
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+        }
+
+        // --- GLOBAL SCREEN SHARING ACTIVE HUD ---
+        if (screenActive) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 100.dp, start = 16.dp)
+                    .align(Alignment.TopStart)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SleekLavenderAccent.copy(alpha = 0.15f))
+                    .border(1.dp, SleekLavenderAccent, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(SleekActiveGreen, CircleShape)
+                    )
+                    Text(
+                        text = "SCREEN FEED ACTIVE",
+                        color = SleekTextLight,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    IconButton(
+                        onClick = { viewModel.toggleScreenActive() },
+                        modifier = Modifier.size(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close Screen Vision",
+                            tint = SleekTextMuted,
+                            modifier = Modifier.size(10.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // --- FLOATING CONTROL HUB PANEL (TEXT BAR & QUICK BUTTON) ---
         Box(
             modifier = Modifier
@@ -321,73 +472,323 @@ fun ChatScreen(
                 )
                 .padding(bottom = 16.dp, start = 16.dp, end = 16.dp)
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Sleek input bar container
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(SleekSurface)
-                        .border(1.dp, SleekBorderAlpha, RoundedCornerShape(28.dp))
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextField(
-                        value = userTextInput,
-                        onValueChange = { userTextInput = it },
-                        placeholder = { Text("Type a message...", color = SleekTextMuted, fontSize = 14.sp) },
+                // Image preview above the input bar
+                if (selectedImageUri != null) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("chat_text_input"),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            focusedTextColor = SleekTextLight,
-                            unfocusedTextColor = SleekTextLight
-                        ),
-                        maxLines = 3
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    
-                    if (userTextInput.trim().isNotEmpty()) {
+                            .size(80.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, SleekLavenderAccent, RoundedCornerShape(12.dp))
+                    ) {
+                        AsyncImage(
+                            model = selectedImageUri,
+                            contentDescription = "Attached image",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
                         IconButton(
-                            onClick = {
-                                if (userTextInput.trim().isNotEmpty()) {
-                                    viewModel.sendMessage(userTextInput)
-                                    userTextInput = ""
-                                }
-                            },
+                            onClick = { viewModel.clearSelectedImage() },
                             modifier = Modifier
-                                .testTag("send_message_button")
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(SleekLavenderAccent.copy(alpha = 0.15f))
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(18.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), CircleShape)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Send,
-                                contentDescription = "Send",
-                                tint = SleekLavenderAccent,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Remove image",
+                                tint = Color.White,
+                                modifier = Modifier.size(10.dp)
                             )
                         }
                     }
                 }
 
-                // Elegant Microscopic Trigger voice button right aligned to save visual space and fit Sleek mockup
-                VoiceSummonButton(
-                    isRecording = isRecording,
-                    onStartRecording = { viewModel.startVoiceInput() },
-                    onStopRecording = { viewModel.stopVoiceInput() }
-                )
+                // Vision HUD Controls row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Camera toggle chip
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (cameraActive) SleekLavenderAccent.copy(alpha = 0.2f) else SleekSurface)
+                            .border(1.dp, if (cameraActive) SleekLavenderAccent else SleekBorderAlpha, RoundedCornerShape(16.dp))
+                            .clickable { viewModel.toggleCameraActive() }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Videocam,
+                                contentDescription = null,
+                                tint = if (cameraActive) SleekLavenderAccent else SleekTextMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Camera Live",
+                                color = if (cameraActive) SleekLavenderAccent else SleekTextLight,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    // Screen toggle chip
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (screenActive) SleekLavenderAccent.copy(alpha = 0.2f) else SleekSurface)
+                            .border(1.dp, if (screenActive) SleekLavenderAccent else SleekBorderAlpha, RoundedCornerShape(16.dp))
+                            .clickable { viewModel.toggleScreenActive() }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Screenshot,
+                                contentDescription = null,
+                                tint = if (screenActive) SleekLavenderAccent else SleekTextMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Screen Live",
+                                color = if (screenActive) SleekLavenderAccent else SleekTextLight,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    // Jarvis Agent Mode Chip
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isAgentLoopActive) Color.Red.copy(alpha = 0.15f) else SleekSurface)
+                            .border(1.dp, if (isAgentLoopActive) Color.Red else SleekBorderAlpha, RoundedCornerShape(16.dp))
+                            .clickable {
+                                if (isAgentLoopActive) {
+                                    viewModel.stopAutonomousAgent()
+                                } else {
+                                    showAgentDialog = true
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(if (isAgentLoopActive) Color.Red else SleekTextMuted, CircleShape)
+                            )
+                            Text(
+                                text = if (isAgentLoopActive) "Stop Jarvis" else "Jarvis Agent",
+                                color = if (isAgentLoopActive) Color.Red else SleekTextLight,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Capture/Snap button if camera or screen is active
+                    if (cameraActive || screenActive) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(SleekLavenderAccent)
+                                .clickable {
+                                    if (cameraActive) {
+                                        previewViewRef?.bitmap?.let { bitmap ->
+                                            viewModel.handleCapturedImage(bitmap)
+                                        }
+                                    } else if (screenActive) {
+                                        captureScreenShotAndAttach()
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PhotoCamera,
+                                    contentDescription = null,
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Snap Frame",
+                                    color = Color.Black,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Sleek input bar container row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(SleekSurface)
+                            .border(1.dp, SleekBorderAlpha, RoundedCornerShape(28.dp))
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextField(
+                            value = userTextInput,
+                            onValueChange = { userTextInput = it },
+                            placeholder = { Text("Type a message...", color = SleekTextMuted, fontSize = 14.sp) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("chat_text_input"),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                focusedTextColor = SleekTextLight,
+                                unfocusedTextColor = SleekTextLight
+                            ),
+                            maxLines = 3
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        
+                        if (userTextInput.trim().isNotEmpty() || selectedImageUri != null) {
+                            IconButton(
+                                onClick = {
+                                    // Auto capture active feeds if no image was snapped manually
+                                    if (cameraActive && selectedImageUri == null) {
+                                        previewViewRef?.bitmap?.let { bitmap ->
+                                            viewModel.sendMessage(userTextInput, overrideBitmap = bitmap)
+                                        } ?: viewModel.sendMessage(userTextInput)
+                                    } else if (screenActive && selectedImageUri == null) {
+                                        if (com.example.service.EchoAccessibilityService.isServiceRunning) {
+                                            com.example.service.EchoAccessibilityService.instance?.captureSystemScreenshot { bitmap ->
+                                                if (bitmap != null) {
+                                                    viewModel.sendMessage(userTextInput, overrideBitmap = bitmap)
+                                                } else {
+                                                    val fallback = captureInAppScreenshot(view)
+                                                    viewModel.sendMessage(userTextInput, overrideBitmap = fallback)
+                                                }
+                                            }
+                                        } else {
+                                            val fallback = captureInAppScreenshot(view)
+                                            viewModel.sendMessage(userTextInput, overrideBitmap = fallback)
+                                        }
+                                    } else {
+                                        viewModel.sendMessage(userTextInput)
+                                    }
+                                    userTextInput = ""
+                                },
+                                modifier = Modifier
+                                    .testTag("send_message_button")
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(SleekLavenderAccent.copy(alpha = 0.15f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Send,
+                                    contentDescription = "Send",
+                                    tint = SleekLavenderAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // VoiceSummonButton right aligned
+                    VoiceSummonButton(
+                        isRecording = isRecording,
+                        onStartRecording = { viewModel.startVoiceInput() },
+                        onStopRecording = { viewModel.stopVoiceInput() }
+                    )
+                }
             }
         }
+    }
+
+    if (showAgentDialog) {
+        AlertDialog(
+            onDismissRequest = { showAgentDialog = false },
+            title = {
+                Text(
+                    text = "Launch Jarvis Autonomous Agent",
+                    fontWeight = FontWeight.Bold,
+                    color = SleekTextLight
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Jarvis will autonomously take screenshots, decide actions, and perform screen clicks/gestures to achieve your goal.",
+                        color = SleekTextMuted,
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = agentGoalInput,
+                        onValueChange = { agentGoalInput = it },
+                        label = { Text("Task / Automation Goal", color = SleekLavenderAccent) },
+                        placeholder = { Text("e.g. Open YouTube and search dynamic music", color = SleekTextMuted) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = SleekTextLight,
+                            unfocusedTextColor = SleekTextLight,
+                            focusedBorderColor = SleekLavenderAccent,
+                            unfocusedBorderColor = SleekBorderAlpha
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (agentGoalInput.isNotBlank()) {
+                            viewModel.startAutonomousAgent(agentGoalInput)
+                            showAgentDialog = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SleekLavenderAccent,
+                        contentColor = Color.Black
+                    )
+                ) {
+                    Text("Launch", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showAgentDialog = false }
+                ) {
+                    Text("Cancel", color = SleekTextMuted)
+                }
+            },
+            containerColor = SleekSurface
+        )
     }
 }
 
@@ -445,6 +846,20 @@ fun ChatBubble(
                         color = textColor
                     )
                 )
+
+                if (message.imagePath != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    AsyncImage(
+                        model = message.imagePath,
+                        contentDescription = "Captured Screen or Frame",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, SleekBorderAlpha, RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                }
 
                 // Tool Action tag with Sleek details
                 if (message.isToolCall && message.toolName != null) {
@@ -680,4 +1095,55 @@ fun TypingIndicator() {
 
 fun onNavigateBackToSettings(onNavigate: () -> Unit): () -> Unit {
     return onNavigate
+}
+
+@Composable
+fun CameraPreview(
+    modifier: Modifier = Modifier,
+    onPreviewViewCreated: (PreviewView) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
+    
+    AndroidView(
+        factory = { ctx ->
+            PreviewView(ctx).apply {
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+                onPreviewViewCreated(this)
+            }
+        },
+        modifier = modifier,
+        update = { previewView ->
+            cameraProviderFuture.addListener({
+                try {
+                    val cameraProvider = cameraProviderFuture.get()
+                    val preview = Preview.Builder().build().also {
+                        it.setSurfaceProvider(previewView.surfaceProvider)
+                    }
+                    val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+                    cameraProvider.unbindAll()
+                    cameraProvider.bindToLifecycle(
+                        lifecycleOwner,
+                        cameraSelector,
+                        preview
+                    )
+                } catch (e: Exception) {
+                    android.util.Log.e("CameraPreview", "Camera preview binding failed", e)
+                }
+            }, ContextCompat.getMainExecutor(context))
+        }
+    )
+}
+
+fun captureInAppScreenshot(view: android.view.View): android.graphics.Bitmap? {
+    return try {
+        val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        view.draw(canvas)
+        bitmap
+    } catch (e: Exception) {
+        android.util.Log.e("ChatScreen", "Failed to capture in-app screenshot: ${e.message}")
+        null
+    }
 }

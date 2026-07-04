@@ -98,6 +98,9 @@ object ToolParser {
                         val appName = tool.params.firstOrNull() ?: "youtube"
                         PhoneControls.openApp(context, appName)
                     }
+                    "GESTURE" -> {
+                        PhoneControls.performGesture(context, tool.params)
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to execute tool ${tool.actionType}: ${e.message}")

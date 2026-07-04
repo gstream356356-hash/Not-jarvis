@@ -19,7 +19,8 @@ data class ChatMessage(
     val rawThought: String? = null, // Holds Chain-of-Thought (CoT)
     val timestamp: Long = System.currentTimeMillis(),
     val isToolCall: Boolean = false,
-    val toolName: String? = null
+    val toolName: String? = null,
+    val imagePath: String? = null // Path to local captured screen or photo file
 )
 
 @Entity(tableName = "memory_moments")

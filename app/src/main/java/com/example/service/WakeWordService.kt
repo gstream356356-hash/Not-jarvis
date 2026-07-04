@@ -40,16 +40,41 @@ class WakeWordService : Service() {
         initializeSpeechRecognizer()
     }
 
+    private var isPaused = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val action = intent?.action
+        Log.d(TAG, "onStartCommand action: $action")
+
         val customWakeWord = intent?.getStringExtra("WAKE_WORD")
         if (!customWakeWord.isNullOrEmpty()) {
             wakeWord = customWakeWord.lowercase(Locale.ROOT).trim()
             Log.d(TAG, "Custom wake word updated to: $wakeWord")
-            updateNotification("Listening for '$wakeWord'...")
+            if (!isPaused) {
+                updateNotification("Listening for '$wakeWord'...")
+            }
         }
 
-        if (!isListening) {
-            startListening()
+        when (action) {
+            "PAUSE_LISTENING" -> {
+                Log.d(TAG, "Pausing wake word listening...")
+                isPaused = true
+                stopListening()
+                updateNotification("Hands-Free paused (Echo is active)")
+            }
+            "RESUME_LISTENING" -> {
+                Log.d(TAG, "Resuming wake word listening...")
+                isPaused = false
+                updateNotification("Listening for '$wakeWord'...")
+                if (!isListening) {
+                    startListening()
+                }
+            }
+            else -> {
+                if (!isPaused && !isListening) {
+                    startListening()
+                }
+            }
         }
         return START_STICKY
     }
@@ -66,10 +91,10 @@ class WakeWordService : Service() {
 
                 override fun onError(error: Int) {
                     Log.e(TAG, "Speech recognizer error in background: $error")
-                    // Restart listening after a small delay
-                    if (isListening) {
+                    // Restart listening after a small delay only if not paused
+                    if (isListening && !isPaused) {
                         android.os.Handler(mainLooper).postDelayed({
-                            if (isListening) startListening()
+                            if (isListening && !isPaused) startListening()
                         }, 1000)
                     }
                 }
@@ -87,8 +112,8 @@ class WakeWordService : Service() {
                             }
                         }
                     }
-                    // Restart listening for continuous service
-                    if (isListening) {
+                    // Restart listening for continuous service only if not paused
+                    if (isListening && !isPaused) {
                         startListening()
                     }
                 }

@@ -137,6 +137,36 @@ object OfflineAssistantEngine {
             return Pair(text, "$thought -> Open App command parsed to appName: $targetApp")
         }
 
+        // 8.6. Tool Matching (Accessibility Gestures)
+        if (cleanInput.contains("go home") || cleanInput.contains("return home") || cleanInput.contains("main screen")) {
+            val text = "Going back home! [TOOL: GESTURE, home]"
+            return Pair(text, "$thought -> Gesture intent: HOME")
+        }
+        if (cleanInput.contains("go back") || cleanInput.contains("back page") || cleanInput.contains("previous page")) {
+            val text = "Going back a screen. [TOOL: GESTURE, back]"
+            return Pair(text, "$thought -> Gesture intent: BACK")
+        }
+        if (cleanInput.contains("show notification") || cleanInput.contains("open notification") || cleanInput.contains("notifications")) {
+            val text = "Pulling down your notifications shade. [TOOL: GESTURE, notifications]"
+            return Pair(text, "$thought -> Gesture intent: NOTIFICATIONS")
+        }
+        if (cleanInput.contains("quick settings") || cleanInput.contains("open quick settings")) {
+            val text = "Opening quick settings panel. [TOOL: GESTURE, quick_settings]"
+            return Pair(text, "$thought -> Gesture intent: QUICK_SETTINGS")
+        }
+        if (cleanInput.contains("recent apps") || cleanInput.contains("show recents") || cleanInput.contains("recents list") || cleanInput.contains("recent list")) {
+            val text = "Opening your recent apps list. [TOOL: GESTURE, recents]"
+            return Pair(text, "$thought -> Gesture intent: RECENTS")
+        }
+        if (cleanInput.contains("scroll down") || cleanInput.contains("swipe down") || cleanInput.contains("page down")) {
+            val text = "Scrolling down for you. [TOOL: GESTURE, scroll_down]"
+            return Pair(text, "$thought -> Gesture intent: SCROLL_DOWN")
+        }
+        if (cleanInput.contains("scroll up") || cleanInput.contains("swipe up") || cleanInput.contains("page up")) {
+            val text = "Scrolling up for you. [TOOL: GESTURE, scroll_up]"
+            return Pair(text, "$thought -> Gesture intent: SCROLL_UP")
+        }
+
         // 9. Memory triggers
         if (cleanInput.contains("remember") || cleanInput.contains("memory") || cleanInput.contains("forget")) {
             return Pair(MEMORY_REPLIES.random(), "$thought -> Memory database search simulation triggered")

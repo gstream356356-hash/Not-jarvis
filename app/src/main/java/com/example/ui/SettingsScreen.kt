@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.content.Intent
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -284,6 +286,177 @@ fun SettingsScreen(
                                     ),
                                     modifier = Modifier.testTag("floating_overlay_switch")
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // SECTION 2.5: VOICE & ACCESSIBILITY CONTROLS
+                item {
+                    val ttsPitch by viewModel.ttsPitch.collectAsState()
+                    val ttsSpeed by viewModel.ttsSpeed.collectAsState()
+                    var accessibilityActive by remember { mutableStateOf(com.example.service.EchoAccessibilityService.isServiceRunning) }
+                    
+                    // Periodic check for accessibility service state
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            accessibilityActive = com.example.service.EchoAccessibilityService.isServiceRunning
+                            kotlinx.coroutines.delay(1000)
+                        }
+                    }
+
+                    SettingsSectionTitle(title = "Voice & Accessibility")
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = SleekSurface),
+                        border = borderStroke(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            // TTS Pitch Slider
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Voice Pitch: ${String.format(Locale.US, "%.2f", ttsPitch)}", color = SleekTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(
+                                        text = if (ttsPitch < 0.8f) "Deep" else if (ttsPitch > 1.2f) "High Pitch" else "Normal",
+                                        color = SleekLavenderAccent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Slider(
+                                    value = ttsPitch,
+                                    onValueChange = { viewModel.updateTtsSettings(pitch = it, speed = ttsSpeed) },
+                                    valueRange = 0.5f..1.8f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = SleekLavenderAccent,
+                                        activeTrackColor = SleekLavenderAccent,
+                                        inactiveTrackColor = SleekBorderAlpha
+                                    )
+                                )
+                            }
+
+                            Divider(color = SleekBorderAlpha, modifier = Modifier.padding(vertical = 12.dp))
+
+                            // TTS Speed Slider
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Speech Rate (Speed): ${String.format(Locale.US, "%.2f", ttsSpeed)}", color = SleekTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(
+                                        text = if (ttsSpeed < 0.8f) "Slow" else if (ttsSpeed > 1.3f) "Fast" else "Normal",
+                                        color = SleekLavenderAccent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Slider(
+                                    value = ttsSpeed,
+                                    onValueChange = { viewModel.updateTtsSettings(pitch = ttsPitch, speed = it) },
+                                    valueRange = 0.5f..2.0f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = SleekLavenderAccent,
+                                        activeTrackColor = SleekLavenderAccent,
+                                        inactiveTrackColor = SleekBorderAlpha
+                                    )
+                                )
+                            }
+
+                            Divider(color = SleekBorderAlpha, modifier = Modifier.padding(vertical = 12.dp))
+
+                            // Open System TTS Preferred Engine Settings Button
+                            Button(
+                                onClick = {
+                                    try {
+                                        val intent = Intent("com.android.settings.TTS_SETTINGS").apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                        context.startActivity(intent)
+                                    } catch (e: Exception) {
+                                        android.widget.Toast.makeText(context, "Could not open TTS settings: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = SleekDeepSlate),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth().height(42.dp),
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = SleekLavenderAccent, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Select Google Natural Voice Packs", color = SleekTextLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text("Tip: Choose 'Speech Services by Google' as preferred engine for natural HD human voices.", color = SleekTextMuted, fontSize = 10.sp, lineHeight = 12.sp)
+
+                            Divider(color = SleekBorderAlpha, modifier = Modifier.padding(vertical = 12.dp))
+
+                            // Accessibility Control Service
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Voice Gesture Navigation", color = SleekTextLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                        Text("Enables hands-free actions: 'go home', 'go back', 'scroll down', etc.", color = SleekTextMuted, fontSize = 11.sp)
+                                    }
+                                    
+                                    // Status pill
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (accessibilityActive) Color(0xFF1B5E20) else Color(0xFF37474F))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(if (accessibilityActive) Color(0xFF4CAF50) else Color(0xFFB0BEC5))
+                                            )
+                                            Text(
+                                                text = if (accessibilityActive) "ACTIVE" else "INACTIVE",
+                                                color = Color.White,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                                
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Button(
+                                    onClick = {
+                                        try {
+                                            val intent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            context.startActivity(intent)
+                                        } catch (e: Exception) {
+                                            android.widget.Toast.makeText(context, "Could not open Accessibility settings", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = SleekDeepSlate),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Icon(Icons.Default.Settings, contentDescription = null, tint = SleekLavenderAccent, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Configure Accessibility Service", color = SleekTextLight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }

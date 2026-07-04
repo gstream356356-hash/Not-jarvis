@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Echo</string>
+    <string name="accessibility_desc">Enables Echo Voice Assistant to perform home, back, scrolls, and other global navigation control gestures completely hands-free.</string>
 </resources>
